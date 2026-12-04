@@ -1,0 +1,550 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Eixo cardíaco interativo</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700&family=Archivo+Narrow:wght@600;700&display=swap">
+<style>
+/* VOICE everyday study tool: clinical, exact, calm
+   IDEA an ECG printout laid beside the hexaxial figure of a cardiology atlas
+   PICTURE draggable hexaxial wheel + the six limb-lead strips on mm paper, redrawn live
+   COLOUR white ground, ECG-machine red header band, pink mm paper, four zone colours
+   TYPE Archivo Narrow 700 + Archivo
+   LAYOUT laptop: wheel column | 3x2 lead grid; phone: sticky readout, wheel, strips */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#120b0d);--ink:light-dark(#1d1215,#f4eaec);--mute:light-dark(#6b575c,#b8a2a7);--line:light-dark(#ecdcdf,#3a282d);--tint:light-dark(#fbf0f1,#1e1316);--paper:light-dark(#fff4f2,#1b1013);--g1:light-dark(#f8d6d2,#2e171c);--g2:light-dark(#eeaaa4,#56272f);--brand:light-dark(#9e1028,#5a0c19);--norm:light-dark(#1d63c9,#74a9ff);--left:light-dark(#c45f00,#ffa04a);--right:light-dark(#7333d8,#b38bff);--ext:light-dark(#c3132e,#ff6b80)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Archivo,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Archivo Narrow",Archivo,sans-serif;font-weight:700;line-height:1.05;letter-spacing:-.02em;margin:0;text-wrap:balance}
+.band{padding-block:clamp(24px,4vw,56px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+button{font:inherit;color:inherit}
+[hidden]{display:none!important}
+button:focus-visible,input:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.z-norm{--c:var(--norm)}.z-left{--c:var(--left)}.z-right{--c:var(--right)}.z-ext{--c:var(--ext)}.z-g{--c:var(--ink)}
+svg text{paint-order:stroke;stroke:var(--bg);stroke-width:4px;stroke-linejoin:round}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{background:var(--brand);color:#fff;padding-block:clamp(20px,3vw,36px)}
+.th{display:flex;flex-wrap:wrap;gap:16px 32px;align-items:flex-end;justify-content:space-between}
+.top h1{font-size:clamp(32px,5vw,50px)}
+.top p{margin:8px 0 0;max-width:62ch;opacity:.9}
+.seg{display:inline-flex;border:1.5px solid rgba(255,255,255,.65);border-radius:999px;padding:3px;flex:none}
+.seg button{min-height:44px;padding:0 22px;border:0;border-radius:999px;background:none;color:#fff;font-weight:600;cursor:pointer}
+.seg button[aria-pressed=true]{background:#fff;color:#9e1028}
+.seg button:focus-visible{outline-color:#fff}
+</style>
+<header class="band top">
+  <div class="wrap th">
+    <div>
+      <h1>Eixo elétrico do QRS</h1>
+      <p>Arraste o vetor no sistema hexaxial e veja as seis derivações dos membros se redesenharem.</p>
+    </div>
+    <div class="seg" role="group" aria-label="Modo">
+      <button id="mExp" aria-pressed="true">Explorar</button>
+      <button id="mQz" aria-pressed="false">Treinar</button>
+    </div>
+  </div>
+</header>
+
+<style>
+.app{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:20px clamp(20px,3vw,44px);align-items:start}
+.lc,.rc{display:flex;flex-direction:column;gap:12px}
+.ro,.qz{border-radius:14px;background:var(--tint);padding:12px 16px}
+.ro{display:flex;gap:4px 18px;align-items:center;flex-wrap:wrap}
+.deg{font:700 clamp(44px,6vw,64px)/1 "Archivo Narrow",sans-serif;color:var(--c);font-variant-numeric:tabular-nums;min-width:3.3ch;white-space:nowrap}
+.cls{font-weight:700;font-size:19px;line-height:1.2;color:var(--c)}
+.rng{color:var(--mute);font-size:14px}
+.chips{display:flex;gap:6px;margin-top:6px;flex-wrap:wrap}
+.cp{font-size:13px;font-weight:600;padding:1px 9px;border-radius:999px;border:1px solid var(--line);background:var(--bg);white-space:nowrap}
+.cp.s0{color:var(--ext)}.cp.s1{color:var(--mute)}
+.qh{display:flex;justify-content:space-between;gap:4px 12px;flex-wrap:wrap;align-items:baseline}
+.qh b{font:700 24px "Archivo Narrow",sans-serif}
+.qs{font-size:14px;color:var(--mute)}
+.qz p{margin:4px 0 10px;font-size:15px}
+.qb{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.qb button{min-height:44px;border-radius:10px;border:1.5px solid var(--c);background:var(--bg);font-weight:600;cursor:pointer;padding:6px 10px;line-height:1.2}
+.qb button[aria-pressed=true],.qb button.ok{background:var(--c);color:var(--bg)}
+.qb button.ok::before{content:"✓ "}
+.qb button.no{text-decoration:line-through}
+.qb button:disabled{cursor:default}
+.qa{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;align-items:center}
+.qa button{min-height:44px;padding:0 18px;border-radius:10px;border:1.5px solid var(--ink);background:var(--bg);font-weight:600;cursor:pointer}
+.qa .pri{background:var(--ink);color:var(--bg)}
+.qa button:disabled{opacity:.4;cursor:default}
+.qg{font-size:14px;color:var(--mute)}
+.qr{margin:10px 0 0!important;font-weight:600}
+.qr:empty{display:none}
+.qr.ok{color:var(--norm)}.qr.no{color:var(--ext)}
+.fig{position:relative;width:100%;max-width:560px;aspect-ratio:1/1;margin:0 auto}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab;border-radius:12px;user-select:none}
+.fig>svg:active{cursor:grabbing}
+.ring{fill:none;stroke:var(--c);stroke-width:8}
+.sec{fill:var(--c);opacity:.1}
+.ax{stroke:var(--mute);stroke-width:1.3}
+.ax.ng{stroke-dasharray:3 5;opacity:.75}
+.ax.on{stroke:var(--ink);stroke-width:2.4;opacity:1}
+.lb{font:500 13px Archivo,sans-serif;fill:var(--mute)}
+.lb.ld{font-weight:700;font-size:14px;fill:var(--ink)}
+.pj{stroke-width:7;stroke-linecap:round;opacity:.85}
+.pj.p{stroke:var(--ink)}.pj.n{stroke:var(--ext)}
+.dr{stroke:var(--ink);stroke-width:1.3;stroke-dasharray:2 3}
+.v .vl{stroke:var(--c);stroke-width:4;stroke-linecap:round}
+.v .vh{fill:var(--c)}
+.v .vk{display:none}
+.v.dg .vk{display:block;fill:color-mix(in srgb,var(--c) 18%,transparent);stroke:var(--c);stroke-width:2}
+.v.gu .vl{stroke-dasharray:7 6;stroke-width:3}
+.ct{fill:var(--ink)}
+.cap{font-size:14px;color:var(--mute);margin:0;text-align:center}
+.ctl{display:flex;gap:4px 16px;align-items:center;flex-wrap:wrap}
+.ctl>label:first-child{font-weight:600}
+input[type=range]{-webkit-appearance:none;appearance:none;background:transparent;height:44px;flex:1 1 180px;cursor:pointer;margin:0}
+input[type=range]::-webkit-slider-runnable-track{height:6px;border-radius:3px;background:linear-gradient(90deg,var(--ext) 0 25%,var(--left) 25% 41.67%,var(--norm) 41.67% 75%,var(--right) 75%)}
+input[type=range]::-moz-range-track{height:6px;border-radius:3px;background:linear-gradient(90deg,var(--ext) 0 25%,var(--left) 25% 41.67%,var(--norm) 41.67% 75%,var(--right) 75%)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:24px;height:24px;border-radius:50%;background:var(--bg);border:3px solid var(--ink);margin-top:-9px}
+input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;background:var(--bg);border:3px solid var(--ink)}
+.sw{display:inline-flex;align-items:center;gap:8px;min-height:44px;cursor:pointer;font-size:15px}
+.sw input{width:20px;height:20px;accent-color:var(--brand);margin:0}
+.leads{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 14px;container-type:inline-size}
+.ld{margin:0;cursor:pointer;border-radius:8px;outline-offset:3px}
+.ld figcaption{display:flex;align-items:baseline;gap:8px;padding:0 2px 3px}
+.ld figcaption b{font:700 18px "Archivo Narrow",sans-serif}
+.ld figcaption span{color:var(--mute);font-size:13px;white-space:nowrap}
+.bd{margin-left:auto;font-style:normal;font-size:13px;font-weight:600;white-space:nowrap}
+.bd.s0{color:var(--ext)}
+.bd.s1{background:var(--ink);color:var(--bg);padding:0 8px;border-radius:999px}
+.ld svg{display:block;width:100%;height:auto;background:var(--paper);border-radius:6px}
+.ld.on svg{box-shadow:0 0 0 2px var(--ink)}
+.gs,.gb,.tr{fill:none;vector-effect:non-scaling-stroke}
+.gs{stroke:var(--g1);stroke-width:.6px}
+.gb{stroke:var(--g2);stroke-width:1px}
+.tr{stroke:var(--ink);stroke-width:1.7px;stroke-linejoin:round}
+@container (max-width:430px){.ld figcaption span{display:none}}
+.note{font-size:14px;color:var(--mute);margin:0}
+.pre h3{font-size:20px;margin-bottom:8px}
+.pb{display:flex;flex-wrap:wrap;gap:8px}
+.pb button{min-height:44px;padding:6px 14px;border-radius:10px;border:1.5px solid var(--line);background:var(--bg);cursor:pointer;display:flex;gap:8px;align-items:baseline}
+.pb button b{color:var(--c);font-variant-numeric:tabular-nums;white-space:nowrap}
+.pb button:hover{border-color:var(--c)}
+@media(max-width:680px){
+.app{grid-template-columns:minmax(0,1fr);row-gap:12px}
+.lc,.rc{display:contents}
+.ro{position:sticky;top:0;z-index:5;border-radius:0 0 12px 12px;padding-block:8px}
+.deg{font-size:40px}
+.fig{max-width:400px}
+.pre{margin-top:6px}
+}
+</style>
+<main class="band" style="padding-top:clamp(18px,3vw,36px)">
+  <div class="wrap app">
+    <section class="lc" aria-label="Sistema hexaxial">
+      <div class="ro z-norm" id="ro" aria-live="polite">
+        <div class="deg" id="deg">+60°</div>
+        <div>
+          <div class="cls" id="cls">Eixo normal</div>
+          <div class="rng" id="rng">−30° a +90°</div>
+          <div class="chips" id="chips"></div>
+        </div>
+      </div>
+      <div class="qz" id="qz" hidden>
+        <div class="qh"><b>Caso <span id="qn">1</span></b><span class="qs" id="qs"></span></div>
+        <p>Olhe as seis derivações e classifique o eixo.</p>
+        <div class="qb" id="qb">
+          <button data-z="norm" class="z-norm" aria-pressed="false">Normal</button>
+          <button data-z="left" class="z-left" aria-pressed="false">Desvio à esquerda</button>
+          <button data-z="right" class="z-right" aria-pressed="false">Desvio à direita</button>
+          <button data-z="ext" class="z-ext" aria-pressed="false">Indeterminado</button>
+        </div>
+        <div class="qa"><button id="qc" class="pri">Conferir</button><button id="qx">Próximo caso</button><span class="qg" id="qg"></span></div>
+        <p class="qr" id="qr" aria-live="polite"></p>
+      </div>
+      <div class="fig" id="fig"><svg id="wh" tabindex="0" role="slider" aria-label="Vetor médio do QRS" aria-valuemin="-180" aria-valuemax="180"></svg></div>
+      <p class="cap">Visto de frente para o paciente: a esquerda dele fica à direita da tela. Ângulos positivos descem.</p>
+      <div class="ctl">
+        <label for="ang">Ângulo</label>
+        <input type="range" id="ang" min="-180" max="180" step="1" value="60">
+        <label class="sw"><input type="checkbox" id="proj"> Mostrar projeções</label>
+      </div>
+    </section>
+    <section class="rc" aria-label="Derivações dos membros">
+      <div class="leads" id="leads"></div>
+      <p class="note">Papel a 25 mm/s e 10 mm/mV, com o pulso de calibração de 1 mV no início. Toque ou passe o mouse numa derivação para ver a projeção dela no círculo.</p>
+      <div class="pre">
+        <h3>Exemplos para carregar</h3>
+        <div class="pb" id="pb"></div>
+      </div>
+    </section>
+  </div>
+</main>
+
+<style>
+.met{background:var(--paper)}
+.met h2,.cau h2{font-size:clamp(28px,3.4vw,40px);margin-bottom:6px}
+.lede{margin:0 0 20px;max-width:68ch;color:var(--mute)}
+.m3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px}
+.m3 article{background:var(--bg);border-radius:14px;padding:18px;border:1px solid var(--line)}
+.m3 h3{font-size:23px;margin-bottom:8px}
+.m3 p{margin:0 0 10px}
+.mi{float:right;width:112px;height:112px;margin:-4px -4px 6px 10px}
+.mx{stroke:var(--ink);stroke-width:2.5}
+.mn{stroke:var(--mute);stroke-width:1.5;stroke-dasharray:4 4}
+.ml{font:600 13px Archivo,sans-serif;fill:var(--ink)}
+.live{font-weight:600;padding:10px 12px;border-radius:10px;background:var(--tint);clear:both}
+.live:empty{display:none}
+table.qt{width:100%;border-collapse:collapse;font-size:14px;margin-bottom:10px;clear:both}
+.qt th{text-align:left;font-weight:600;color:var(--mute);border-bottom:1px solid var(--line);padding:6px}
+.qt td{padding:7px 6px;border-bottom:1px solid var(--line);vertical-align:top}
+.qt tr.on td{background:var(--tint);font-weight:600}
+.qt .sg{font-weight:700;text-align:center;white-space:nowrap}
+.pairs{display:flex;flex-wrap:wrap;gap:8px;list-style:none;padding:0;margin:0 0 10px}
+.pairs li{padding:3px 11px;border:1px solid var(--line);border-radius:999px;font-weight:600;font-size:14px;white-space:nowrap}
+@media(max-width:960px){.m3{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="band met" id="metodos">
+  <div class="wrap">
+    <h2>Como achar o eixo no ECG</h2>
+    <p class="lede">Três passos rápidos, sempre nas derivações dos membros. Os quadros em destaque aplicam cada passo ao traçado de cima.</p>
+    <div class="m3">
+      <article>
+        <svg class="mi" id="mi1" viewBox="-60 -60 120 120" aria-hidden="true"></svg>
+        <h3>Quadrante: DI e aVF</h3>
+        <p>DI olha para 0° e aVF para +90°. O sinal do QRS nas duas diz em que quarto do círculo está o vetor.</p>
+        <table class="qt">
+          <thead><tr><th>DI</th><th>aVF</th><th>Quadrante</th><th>Leitura</th></tr></thead>
+          <tbody id="qtb">
+            <tr><td class="sg">+</td><td class="sg">+</td><td>0° a +90°</td><td>Normal</td></tr>
+            <tr><td class="sg">+</td><td class="sg">−</td><td>0° a −90°</td><td>DII decide (passo 2)</td></tr>
+            <tr><td class="sg">−</td><td class="sg">+</td><td>+90° a ±180°</td><td>Desvio à direita</td></tr>
+            <tr><td class="sg">−</td><td class="sg">−</td><td>−90° a ±180°</td><td>Indeterminado</td></tr>
+          </tbody>
+        </table>
+        <p class="live" id="l1"></p>
+      </article>
+      <article>
+        <svg class="mi" id="mi2" viewBox="-60 -60 120 120" aria-hidden="true"></svg>
+        <h3>Limite de −30°: DII</h3>
+        <p>Com DI positivo e aVF negativo, o vetor está entre 0° e −90°, mas o normal vai até −30°. DII (+60°) é perpendicular a −30°: se DII é positivo, o eixo ainda é normal; se é negativo, já é desvio para a esquerda.</p>
+        <p class="live" id="l2"></p>
+      </article>
+      <article>
+        <svg class="mi" id="mi3" viewBox="-60 -60 120 120" aria-hidden="true"></svg>
+        <h3>Derivação isoelétrica</h3>
+        <p>Ache a derivação com R e S do mesmo tamanho. O eixo é perpendicular a ela, apontando para o polo positivo da derivação perpendicular se esta for positiva.</p>
+        <ul class="pairs"><li>DI ⟂ aVF</li><li>DII ⟂ aVL</li><li>DIII ⟂ aVR</li></ul>
+        <p class="live" id="l3"></p>
+      </article>
+    </div>
+  </div>
+</section>
+
+<style>
+.c4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
+.c4 article{border:1.5px solid var(--line);border-radius:14px;padding:16px 18px;transition:background .25s,border-color .25s}
+.c4 article.on{border-color:var(--c);background:color-mix(in srgb,var(--c) 9%,var(--bg))}
+.c4 h3{font-size:23px;color:var(--c)}
+.c4 .r{display:block;font-weight:600;margin-top:4px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.c4 ul{padding-left:18px;margin:10px 0 0}
+.c4 li{margin-bottom:7px}
+@media(max-width:1060px){.c4{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){.c4{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="band cau" id="causas">
+  <div class="wrap">
+    <h2>O que cada faixa sugere</h2>
+    <p class="lede">Faixas de referência para adultos. A faixa em destaque acompanha o vetor de cima.</p>
+    <div class="c4" id="c4">
+      <article class="z-norm" data-z="norm">
+        <h3>Normal</h3><span class="r">−30° a +90°</span>
+        <ul>
+          <li>Faixa normal no adulto.</li>
+          <li>Tende a vertical (+60° a +90°) em jovens e longilíneos.</li>
+          <li>Tende a horizontal (0° a −30°) em obesos, gestantes, ascite e idosos.</li>
+          <li>Em recém-nascidos e lactentes, o normal fica desviado para a direita.</li>
+        </ul>
+      </article>
+      <article class="z-left" data-z="left">
+        <h3>Desvio para a esquerda</h3><span class="r">−30° a −90°</span>
+        <ul>
+          <li><b>BDAS</b>, a causa mais comum: eixo além de −45°, rS em DII, DIII e aVF (S de DIII maior que S de DII) e qR em aVL.</li>
+          <li>Área inativa inferior (IAM inferior, com Q em DII, DIII e aVF).</li>
+          <li>Marca-passo com estimulação no ápice do VD.</li>
+          <li>Pré-excitação (WPW), conforme a via acessória.</li>
+          <li>Hipercalemia.</li>
+          <li>Congênitas: DSAV / CIA ostium primum, atresia tricúspide.</li>
+          <li>SVE desvia pouco; sozinha raramente passa de −30°.</li>
+        </ul>
+      </article>
+      <article class="z-right" data-z="right">
+        <h3>Desvio para a direita</h3><span class="r">+90° a ±180°</span>
+        <ul>
+          <li><b>Sobrecarga de VD</b>: hipertensão pulmonar, estenose mitral, estenose pulmonar, cor pulmonale.</li>
+          <li>TEP agudo, com sobrecarga aguda do VD (padrão S1Q3T3).</li>
+          <li><b>BDPI</b>: rS em DI e qR em DIII; diagnóstico de exclusão.</li>
+          <li>Área inativa lateral (IAM lateral alto).</li>
+          <li>Dextrocardia ou troca dos eletrodos dos braços (P e QRS negativos em DI).</li>
+          <li>CIA ostium secundum.</li>
+          <li>Pode ser normal em crianças e em adultos longilíneos.</li>
+        </ul>
+      </article>
+      <article class="z-ext" data-z="ext">
+        <h3>Indeterminado</h3><span class="r">−90° a ±180°</span>
+        <ul>
+          <li>“Terra de ninguém” ou eixo noroeste: DI e aVF negativos.</li>
+          <li>Num QRS largo, fala a favor de <b>taquicardia ventricular</b>.</li>
+          <li>Hipercalemia grave.</li>
+          <li>Ritmo de marca-passo.</li>
+          <li>Troca de eletrodos.</li>
+          <li>SVD importante, DPOC grave, cardiopatias congênitas complexas.</li>
+        </ul>
+      </article>
+    </div>
+  </div>
+</section>
+
+<style>
+.foot{padding-block:24px 36px;border-top:1px solid var(--line);font-size:14px;color:var(--mute)}
+.foot p{margin:0;max-width:90ch}
+</style>
+<footer class="band foot">
+  <div class="wrap">
+    <p>Traçado sintético para estudo: cada derivação é a projeção de um vetor médio do QRS, com forças iniciais e uma alça simples, sobre o eixo daquela derivação. ECGs reais variam em voltagem e morfologia. Derivações nomeadas como no Brasil (DI, DII, DIII).</p>
+  </div>
+</footer>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const R2D=180/Math.PI,rad=d=>d/R2D;
+const LEADS=[{n:'DI',a:0},{n:'aVR',a:-150},{n:'DII',a:60},{n:'aVL',a:-30},{n:'DIII',a:120},{n:'aVF',a:90}];
+const PERP={DI:'aVF',aVF:'DI',DII:'aVL',aVL:'DII',DIII:'aVR',aVR:'DIII'};
+const LA={};LEADS.forEach(l=>{LA[l.n]=l.a});
+const ZA={norm:[-30,90],left:[-90,-30],right:[90,180],ext:[-180,-90]};
+const Z={norm:{n:'Eixo normal',d:'Faixa normal do adulto.'},
+ left:{n:'Desvio para a esquerda',d:'Além de −45°, pense em BDAS.'},
+ right:{n:'Desvio para a direita',d:'Pense em sobrecarga de VD, BDPI ou troca de eletrodos.'},
+ ext:{n:'Eixo indeterminado',d:'DI e aVF negativos: “terra de ninguém”.'}};
+const ZR={norm:'−30° a +90°',left:'−30° a −90°',right:'+90° a ±180°',ext:'−90° a ±180°'};
+const ZL={norm:'normal',left:'desvio à esquerda',right:'desvio à direita',ext:'indeterminado'};
+const PRE=[[60,'Normal'],[0,'Horizontal'],[90,'Vertical'],[-60,'BDAS'],[120,'SVD / BDPI'],[-150,'Extremo']];
+
+const nrm=a=>{const r=((a+180)%360+360)%360-180;return r===-180?180:r};
+const fmt=a=>a===180?'±180°':a>0?'+'+a+'°':a<0?'−'+(-a)+'°':'0°';
+const zone=a=>a>=-30&&a<=90?'norm':a<-30&&a>=-90?'left':a>90?'right':'ext';
+const proj=(th,phi)=>Math.cos(rad(th-phi));
+const sgn=v=>Math.abs(v)<0.09?0:v>0?1:-1;
+const sTxt=s=>s>0?'positivo':s<0?'negativo':'isoelétrico';
+const sSym=s=>s>0?'+':s<0?'−':'≈0';
+
+/* ECG model: P, septal force, a QRS loop that sweeps around the mean axis, T */
+const g=(t,c,s)=>Math.exp(-0.5*(((t-c)/s)**2));
+const kf=t=>Math.max(-1.6,Math.min(1.6,-t/0.022));
+function model(th){
+  const d=Math.max(-1,Math.min(1,1.4*Math.cos(rad(th+45))));
+  const psi=55*d;
+  const sa=th+150*Math.sign(d)*Math.min(1,Math.abs(d)*2);
+  let am=0;
+  for(let t=-0.07;t<=0.07;t+=0.001)am+=0.9*g(t,0,0.013)*Math.cos(rad(psi*kf(t)))*0.001;
+  const as=0.14*0.007*Math.sqrt(2*Math.PI);
+  const del=Math.asin(Math.max(-1,Math.min(1,-as*Math.sin(rad(sa-th))/am)))*R2D;
+  return {th,psi,sa,del,ta:Math.max(0,Math.min(75,th))};
+}
+function volt(m,phi,t){
+  const tb=t%0.72,c=0.27;
+  return 0.15*Math.cos(rad(60-phi))*g(tb,0.10,0.022)
+    +0.14*Math.cos(rad(m.sa-phi))*g(tb,c-0.03,0.007)
+    +0.9*g(tb,c,0.013)*Math.cos(rad(m.th+m.del+m.psi*kf(tb-c)-phi))
+    +0.25*Math.cos(rad(m.ta-phi))*g(tb,0.52,tb<0.52?0.05:0.035);
+}
+const B=15;
+function trace(m,phi){
+  let p='M0 '+B+'H1.5V'+(B-10)+'H6.5V'+B+'H8';
+  for(let i=0;i<=360;i++){const t=i*0.004;p+='L'+(8+25*t).toFixed(2)+' '+(B-10*volt(m,phi,t)).toFixed(2)}
+  return p;
+}
+
+let gs='',gb='';
+for(let x=0;x<=44;x++){const s='M'+x+' 0V25';if(x%5)gs+=s;else gb+=s}
+for(let y=0;y<=25;y++){const s='M0 '+y+'H44';if(y%5)gs+=s;else gb+=s}
+$('leads').innerHTML=LEADS.map((l,i)=>`<figure class="ld" data-i="${i}" tabindex="0"><figcaption><b>${l.n}</b><span>${fmt(l.a)}</span><em class="bd" id="bd${i}"></em></figcaption><svg viewBox="0 0 44 25" role="img" aria-label="Derivação ${l.n}"><path class="gs" d="${gs}"/><path class="gb" d="${gb}"/><path class="tr" id="tr${i}"/></svg></figure>`).join('');
+$('pb').innerHTML=PRE.map(([a,t])=>`<button data-a="${a}" class="z-${zone(a)}"><b>${fmt(a)}</b>${t}</button>`).join('');
+
+/* state */
+let th=60,mode='exp',projOn=false,hl=null;
+const q={t:null,guess:null,pick:null,rev:false,c:0,n:0,ok:0,err:[],msg:'',warn:''};
+try{const s=JSON.parse(localStorage.getItem('eixo-qrs')||'{}');if(Number.isFinite(s.th))th=nrm(Math.round(s.th));if(s.proj)projOn=true}catch(e){}
+const save=()=>{try{localStorage.setItem('eixo-qrs',JSON.stringify({th,proj:projOn}))}catch(e){}};
+const shown=()=>mode==='exp'?th:(q.rev?q.t:null);
+const ecgTh=()=>mode==='exp'?th:q.t;
+
+/* wheel */
+const wh=$('wh');
+function drawWheel(){
+  const w=wh.clientWidth,h=wh.clientHeight;if(!w)return;
+  const cx=w/2,cy=h/2,nar=w<480,R=Math.min(w,h)/2-(nar?46:62),Lv=R*0.84;
+  const P=(a,r)=>[cx+r*Math.cos(rad(a)),cy+r*Math.sin(rad(a))];
+  const f=n=>n.toFixed(1);
+  const sh=shown(),gu=mode==='qz'?q.guess:null;
+  let s='';
+  if(sh!=null){const z=zone(sh),[x1,y1]=P(ZA[z][0],R),[x2,y2]=P(ZA[z][1],R);s+=`<path class="sec z-${z}" d="M${f(cx)} ${f(cy)}L${f(x1)} ${f(y1)}A${f(R)} ${f(R)} 0 0 1 ${f(x2)} ${f(y2)}Z"/>`}
+  for(const k in ZA){const [x1,y1]=P(ZA[k][0]+0.8,R+5),[x2,y2]=P(ZA[k][1]-0.8,R+5);s+=`<path class="ring z-${k}" d="M${f(x1)} ${f(y1)}A${f(R+5)} ${f(R+5)} 0 0 1 ${f(x2)} ${f(y2)}"/>`}
+  LEADS.forEach((l,i)=>{const [px,py]=P(l.a,R),[nx,ny]=P(l.a+180,R),o=hl===i?' on':'';s+=`<line class="ax${o}" x1="${f(cx)}" y1="${f(cy)}" x2="${f(px)}" y2="${f(py)}"/><line class="ax ng${o}" x1="${f(cx)}" y1="${f(cy)}" x2="${f(nx)}" y2="${f(ny)}"/>`});
+  for(let a=-150;a<=180;a+=30){
+    const l=LEADS.find(x=>x.a===a),[x,y]=P(a,R+18),c=Math.cos(rad(a)),sn=Math.sin(rad(a));
+    const an=c>0.3?'start':c<-0.3?'end':'middle',dy=sn>0.3?'.85em':sn<-0.3?'-.25em':'.35em';
+    s+=`<text class="lb${l?' ld':''}" x="${f(x)}" y="${f(y)}" dy="${dy}" text-anchor="${an}">${l?(nar?l.n:l.n+' '+fmt(a)):fmt(a)}</text>`;
+  }
+  if(sh!=null)LEADS.forEach((l,i)=>{
+    if(!projOn&&hl!==i)return;
+    const v=proj(sh,l.a),[x,y]=P(l.a,Lv*v);
+    s+=`<line class="pj ${v>=0?'p':'n'}" x1="${f(cx)}" y1="${f(cy)}" x2="${f(x)}" y2="${f(y)}"/>`;
+    if(hl===i){const [tx,ty]=P(sh,Lv);s+=`<line class="dr" x1="${f(tx)}" y1="${f(ty)}" x2="${f(x)}" y2="${f(y)}"/>`}
+  });
+  const vec=(a,cls)=>{const [tx,ty]=P(a,Lv),[bx,by]=P(a,Lv-17),nx=-Math.sin(rad(a))*7.5,ny=Math.cos(rad(a))*7.5;
+    return `<g class="v ${cls}"><line class="vl" x1="${f(cx)}" y1="${f(cy)}" x2="${f(bx)}" y2="${f(by)}"/><path class="vh" d="M${f(tx)} ${f(ty)}L${f(bx+nx)} ${f(by+ny)}L${f(bx-nx)} ${f(by-ny)}Z"/><circle class="vk" cx="${f(tx)}" cy="${f(ty)}" r="15"/></g>`};
+  if(sh!=null)s+=vec(sh,'z-'+zone(sh)+(mode==='exp'?' dg':''));
+  if(gu!=null)s+=vec(gu,'gu z-g'+(q.rev?'':' dg'));
+  s+=`<circle class="ct" cx="${f(cx)}" cy="${f(cy)}" r="4"/>`;
+  wh.innerHTML=s;
+}
+const ro=new ResizeObserver(drawWheel);ro.observe($('fig'));
+
+/* minis for the method cards */
+function mini(k){
+  const P=(a,r)=>[(r*Math.cos(rad(a))).toFixed(1),(r*Math.sin(rad(a))).toFixed(1)];
+  let s='';
+  for(const z in ZA){const [x1,y1]=P(ZA[z][0]+1,34),[x2,y2]=P(ZA[z][1]-1,34);s+=`<path class="ring z-${z}" style="stroke-width:5" d="M${x1} ${y1}A34 34 0 0 1 ${x2} ${y2}"/>`}
+  const ax=(a,c)=>{const [x1,y1]=P(a,34),[x2,y2]=P(a+180,34);return `<line class="${c}" x1="${x2}" y1="${y2}" x2="${x1}" y2="${y1}"/>`};
+  const tx=(a,r,t)=>{const [x,y]=P(a,r);return `<text class="ml" x="${x}" y="${y}" dy=".35em" text-anchor="middle">${t}</text>`};
+  const arr=a=>{const [x,y]=P(a,30),[bx,by]=P(a,22),nx=-Math.sin(rad(a))*5,ny=Math.cos(rad(a))*5;return `<g class="v z-norm"><line class="vl" style="stroke-width:3" x1="0" y1="0" x2="${bx}" y2="${by}"/><path class="vh" d="M${x} ${y}L${(+bx+nx).toFixed(1)} ${(+by+ny).toFixed(1)}L${(+bx-nx).toFixed(1)} ${(+by-ny).toFixed(1)}Z"/></g>`};
+  if(k===1)s+=ax(0,'mx')+ax(90,'mx')+tx(0,48,'DI')+tx(90,48,'aVF');
+  if(k===2)s+=ax(-30,'mn')+ax(60,'mx')+tx(60,47,'DII')+tx(-30,48,'−30°');
+  if(k===3){const [a1,b1]=P(-30,7),[a2,b2]=P(60,7);s+=ax(-30,'mn')+ax(60,'mx')+`<path d="M${a1} ${b1}l${a2} ${b2}L${a2} ${b2}" fill="none" class="mx" style="stroke-width:1.5"/>`+arr(60)+tx(60,47,'DII')+tx(-30,48,'aVL')}
+  return s;
+}
+[1,2,3].forEach(k=>{$('mi'+k).innerHTML=mini(k)});
+
+/* render */
+function methods(sh){
+  const rows=document.querySelectorAll('#qtb tr');
+  if(sh==null){rows.forEach(r=>r.classList.remove('on'));const t=mode==='qz'?'Confira o caso para ver este passo aplicado a ele.':'';['l1','l2','l3'].forEach(id=>{$(id).textContent=t});return}
+  const di=proj(sh,0),avf=proj(sh,90),d2=proj(sh,60);
+  const r=(di>-1e-9?0:2)+(avf>-1e-9?0:1);
+  rows.forEach((x,i)=>x.classList.toggle('on',i===r));
+  $('l1').textContent=`Agora: DI ${sTxt(sgn(di))} e aVF ${sTxt(sgn(avf))}, vetor entre ${['0° e +90°','0° e −90°','+90° e ±180°','−90° e ±180°'][r]}.`;
+  const s2=sgn(d2);
+  $('l2').textContent=r===1?`Agora: DII ${sTxt(s2)}, ${s2>0?'eixo ainda normal (não passou de −30°)':s2<0?'desvio para a esquerda (passou de −30°)':'eixo em torno de −30°, no limite do normal'}.`:`Agora o vetor está fora desse quadrante, então DII não muda a classificação (está ${sTxt(s2)}).`;
+  const ab=LEADS.map(l=>Math.abs(proj(sh,l.a))),i=ab.indexOf(Math.min(...ab)),L=LEADS[i],pn=PERP[L.n],pa=LA[pn],pv=proj(sh,pa);
+  const est=pv>=0?pa:nrm(pa+180),off=Math.abs(nrm(sh-est));
+  let t=`Agora: a mais isoelétrica é ${L.n} (${fmt(L.a)}). A perpendicular a ela, ${pn}, está ${sTxt(sgn(pv))}, então o eixo fica perto de ${fmt(est)}.`;
+  t+=off>=5?` Como ${L.n} está levemente ${proj(sh,L.a)>0?'positivo':'negativo'}, o vetor gira um pouco ${proj(sh,L.a)>0?'na direção do polo positivo dela':'para longe do polo positivo dela'}: ${fmt(sh)}.`:` Valor exato: ${fmt(sh)}.`;
+  $('l3').textContent=t;
+}
+function render(){
+  const e=ecgTh(),sh=shown(),m=model(e);
+  const vs=sh==null?null:LEADS.map(l=>proj(sh,l.a)),top=vs?vs.indexOf(Math.max(...vs)):-1;
+  LEADS.forEach((l,i)=>{
+    $('tr'+i).setAttribute('d',trace(m,l.a));
+    const b=$('bd'+i);
+    b.closest('.ld').classList.toggle('on',hl===i);
+    if(!vs){b.textContent='';b.className='bd';return}
+    const s=sgn(vs[i]);b.className='bd s'+(s+1);b.textContent=i===top?'mais positivo':sTxt(s);
+  });
+  drawWheel();
+  const cur=mode==='exp'?th:q.guess;
+  wh.setAttribute('aria-valuenow',cur??0);wh.setAttribute('aria-valuetext',cur==null?'sem estimativa':fmt(cur));
+  $('ang').value=cur??0;
+  if(mode==='exp'){
+    const z=zone(th);
+    $('ro').className='ro z-'+z;$('deg').textContent=fmt(th);$('cls').textContent=Z[z].n;$('rng').textContent=ZR[z]+'. '+Z[z].d;
+    $('chips').innerHTML=[['DI',0],['aVF',90],['DII',60]].map(([n,a])=>{const s=sgn(proj(th,a));return `<span class="cp s${s+1}">${n} ${sSym(s)}</span>`}).join('');
+  }else{
+    const z=zone(q.t);
+    $('qn').textContent=q.c;
+    $('qs').textContent=q.n?`${q.ok} de ${q.n} certos`+(q.err.length?`, erro médio de ${Math.round(q.err.reduce((a,b)=>a+b,0)/q.err.length)}°`:''):'Nenhum caso conferido ainda';
+    $('qg').textContent=q.guess==null?'Arraste no círculo para chutar o ângulo (opcional).':'Sua estimativa: '+fmt(q.guess);
+    document.querySelectorAll('#qb button').forEach(b=>{const k=b.dataset.z;b.setAttribute('aria-pressed',q.pick===k);b.classList.toggle('ok',q.rev&&k===z);b.classList.toggle('no',q.rev&&q.pick===k&&k!==z);b.disabled=q.rev});
+    $('qc').disabled=q.rev;
+    $('qr').textContent=q.rev?q.msg:q.warn;
+    $('qr').className='qr'+(q.rev?(q.pick===z?' ok':' no'):'');
+  }
+  methods(sh);
+  document.querySelectorAll('#c4 article').forEach(a=>a.classList.toggle('on',sh!=null&&a.dataset.z===zone(sh)));
+  save();
+}
+let raf=0;
+const upd=()=>{if(!raf)raf=requestAnimationFrame(()=>{raf=0;render()})};
+
+function newCase(){
+  const ks=['norm','left','right','ext'],k=ks[Math.floor(Math.random()*4)];
+  const r={norm:[-24,84],left:[-84,-36],right:[96,174],ext:[-174,-96]}[k];
+  let t=Math.round(r[0]+Math.random()*(r[1]-r[0]));
+  if(q.t!=null&&Math.abs(nrm(t-q.t))<20)t=nrm(t+(t<r[1]-25?25:-25));
+  Object.assign(q,{t,guess:null,pick:null,rev:false,msg:'',warn:''});q.c++;
+}
+function setMode(m){
+  mode=m;
+  $('mExp').setAttribute('aria-pressed',m==='exp');$('mQz').setAttribute('aria-pressed',m==='qz');
+  $('ro').hidden=m!=='exp';$('qz').hidden=m!=='qz';
+  if(m==='qz'&&q.t==null)newCase();
+  hl=null;upd();
+}
+function setA(a){if(mode==='exp')th=a;else if(!q.rev)q.guess=a;else return;upd()}
+
+/* events */
+let drag=false;
+function fromPtr(e){
+  const r=wh.getBoundingClientRect(),dx=e.clientX-r.left-r.width/2,dy=e.clientY-r.top-r.height/2;
+  if(dx*dx+dy*dy<144)return;
+  let a=Math.round(Math.atan2(dy,dx)*R2D);const sn=Math.round(a/30)*30;if(Math.abs(a-sn)<=3)a=sn;
+  setA(nrm(a));
+}
+wh.addEventListener('pointerdown',e=>{if(mode==='qz'&&q.rev)return;drag=true;try{wh.setPointerCapture(e.pointerId)}catch(x){}fromPtr(e);e.preventDefault()});
+wh.addEventListener('pointermove',e=>{if(drag)fromPtr(e)});
+wh.addEventListener('pointerup',()=>{drag=false});
+wh.addEventListener('pointercancel',()=>{drag=false});
+wh.addEventListener('keydown',e=>{
+  const st=e.shiftKey?15:5,cur=mode==='exp'?th:(q.guess??0);let d=0;
+  if(e.key==='ArrowRight'||e.key==='ArrowUp')d=st;else if(e.key==='ArrowLeft'||e.key==='ArrowDown')d=-st;else return;
+  e.preventDefault();setA(nrm(cur+d));
+});
+$('ang').addEventListener('input',e=>setA(nrm(+e.target.value)));
+$('proj').checked=projOn;
+$('proj').addEventListener('change',e=>{projOn=e.target.checked;upd()});
+document.querySelectorAll('.ld').forEach(f=>{
+  const i=+f.dataset.i;
+  f.addEventListener('mouseenter',()=>{hl=i;upd()});
+  f.addEventListener('mouseleave',()=>{if(hl===i){hl=null;upd()}});
+  f.addEventListener('focus',()=>{hl=i;upd()});
+  f.addEventListener('blur',()=>{if(hl===i){hl=null;upd()}});
+  f.addEventListener('click',e=>{if(e.pointerType&&e.pointerType!=='mouse'){hl=hl===i?null:i;upd()}});
+});
+$('pb').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;th=+b.dataset.a;if(mode!=='exp')setMode('exp');else upd()});
+$('mExp').addEventListener('click',()=>setMode('exp'));
+$('mQz').addEventListener('click',()=>setMode('qz'));
+$('qb').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||q.rev)return;q.pick=b.dataset.z;q.warn='';upd()});
+$('qc').addEventListener('click',()=>{
+  if(q.rev)return;
+  if(!q.pick){q.warn='Escolha uma classificação primeiro.';upd();return}
+  q.rev=true;q.n++;
+  const z=zone(q.t),ok=q.pick===z;if(ok)q.ok++;
+  let msg=(ok?'Certo. ':'Não foi dessa vez. ')+'Eixo em '+fmt(q.t)+': '+Z[z].n.toLowerCase()+'.';
+  if(!ok)msg+=' Você marcou '+ZL[q.pick]+'.';
+  if(q.guess!=null){const er=Math.abs(nrm(q.guess-q.t));q.err.push(er);msg+=' Sua estimativa ('+fmt(q.guess)+') errou por '+er+'°.'}
+  q.msg=msg+' A análise passo a passo está logo abaixo.';
+  upd();
+});
+$('qx').addEventListener('click',()=>{newCase();upd()});
+
+setMode('exp');
+}
+</script>
+</body>
+</html>
